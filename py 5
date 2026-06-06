@@ -1,0 +1,133 @@
+from flask import Flask, render_template_string, redirect
+import sqlite3
+
+app = Flask(__name__)
+
+# Database Setup
+conn = sqlite3.connect("team.db", check_same_thread=False)
+cursor = conn.cursor()
+
+cursor.execute("""
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY,
+    name TEXT,
+    available INTEGER
+)
+""")
+
+cursor.execute("SELECT COUNT(*) FROM users")
+if cursor.fetchone()[0] == 0:
+    users = [
+        (1, "John", 1),
+        (2, "Emma", 0),
+        (3, "David", 1),
+        (4, "Sophia", 0)
+    ]
+    cursor.executemany(
+        "INSERT INTO users VALUES (?, ?, ?)",
+        users
+    )
+    conn.commit()
+
+HTML = """
+<!DOCTYPE html>
+<html>
+<head>
+<title>Team Availability Tracker</title>
+<style>
+body{
+    font-family:Arial;
+    background:#f4f4f4;
+    padding:20px;
+}
+.container{
+    max-width:700px;
+    margin:auto;
+    background:white;
+    padding:20px;
+    border-radius:10px;
+}
+.card{
+    border:1px solid #ddd;
+    margin:10px 0;
+    padding:15px;
+    border-radius:8px;
+}
+.available{
+    color:green;
+    font-weight:bold;
+}
+.unavailable{
+    color:red;
+    font-weight:bold;
+}
+button{
+    padding:8px 15px;
+    cursor:pointer;
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+<h1>Team Availability Tracker</h1>
+
+{% for user in users %}
+<div class="card">
+
+<h3>{{ user[1] }}</h3>
+
+{% if user[2] == 1 %}
+<p class="available">Available</p>
+{% else %}
+<p class="unavailable">Unavailable</p>
+{% endif %}
+
+<form action="/toggle/{{ user[0] }}" method="post">
+<button type="submit">
+Toggle Availability
+</button>
+</form>
+
+</div>
+{% endfor %}
+
+</div>
+
+</body>
+</html>
+"""
+
+@app.route("/")
+def home():
+    cursor.execute("SELECT * FROM users")
+    users = cursor.fetchall()
+
+    return render_template_string(
+        HTML,
+        users=users
+    )
+
+@app.route("/toggle/<int:user_id>", methods=["POST"])
+def toggle(user_id):
+
+    cursor.execute(
+        "SELECT available FROM users WHERE id=?",
+        (user_id,)
+    )
+
+    current = cursor.fetchone()[0]
+
+    new_status = 0 if current == 1 else 1
+
+    cursor.execute(
+        "UPDATE users SET available=? WHERE id=?",
+        (new_status, user_id)
+    )
+
+    conn.commit()
+
+    return redirect("/")
+
+if __name__ == "__main__":
+    app.run(debug=True)
